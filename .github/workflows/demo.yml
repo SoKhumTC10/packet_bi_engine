@@ -1,0 +1,41 @@
+name: Test Demo Render
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lấy code repo
+        uses: actions/checkout@v4
+
+      - name: Cài Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cài ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Cài thư viện Python & Remotion
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          cd studio && npm ci
+
+      - name: Kiểm tra storyboard & Render video demo (80s)
+        run: |
+          PYTHON=.venv/bin/python scripts/demo.sh --check
+          PYTHON=.venv/bin/python scripts/demo.sh
+
+      - name: Lưu file video để tải về xem
+        uses: actions/upload-artifact@v4
+        with:
+          name: packetbi-demo-mp4
+          path: out/demo.mp4  

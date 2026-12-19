@@ -99,4 +99,16 @@ jobs:
           curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
             -F "chat_id=${CHAT_ID}" \
             -F "video=@out/${JOB_ID}.mp4" \
-            -F "caption=🎬 Video PacketBi (${JOB_ID}) đã render xong!"
+            -F "caption=🎬 Video PacketBi (${JOB_ID}) đã render xong!"- name: Gửi video về Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ]; then
+            curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
+              -F "chat_id=${CHAT_ID}" \
+              -F "video=@out/${JOB_ID}.mp4" \
+              -F "caption=🎬 Video PacketBi (${JOB_ID}) đã render xong!"
+          else
+            echo "Chưa cấu hình TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID — bỏ qua bước gửi Telegram."
+          fi

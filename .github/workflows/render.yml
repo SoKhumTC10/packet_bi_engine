@@ -46,7 +46,7 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements.txt "tokenizers==0.22.1" vieneu numpy pyyaml
+          .venv/bin/pip install -r requirements.txt "tokenizers==0.22.1" vieneu numpy pyyaml pillow
           cd studio && npm ci
 
       - name: Tạo payload.json từ n8n hoặc chạy tay

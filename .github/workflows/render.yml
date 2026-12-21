@@ -8,15 +8,15 @@ on:
       topic_id:
         description: "Mã bài viết"
         required: true
-        default: "test-packetbi-01"
+        default: "test-stickman-01"
       title:
         description: "Tiêu đề video"
         required: true
-        default: "Cảnh báo lộ dữ liệu #Shorts"
+        default: "Cảnh báo lộ dữ liệu y tế #Shorts"
       voice_script:
         description: "Kịch bản tiếng Việt"
         required: true
-        default: "Tưởng tượng sáng nay có số lạ gọi tới, đọc vanh vách tên bạn và cả kết quả xét nghiệm máu. Nghe rợn chưa? Nhớ đúng một quy tắc thôi: cúp máy ngay và tự gọi lại số chính thức trên web. Theo dõi PacketBi để đỡ mất tiền oan."
+        default: "Tưởng tượng sáng nay có số lạ gọi tới, đọc vanh vách tên bạn và cả kết quả xét nghiệm máu. Nghe rợn chưa? Đó là thứ vừa xảy ra sau một vụ rò rỉ dữ liệu lớn trên hệ thống phòng xét nghiệm. Kịch bản lừa đảo quen lắm: kẻ xấu đóng giả bệnh viện gọi báo hồ sơ có vấn đề rồi ép chuyển tiền gấp. Nhớ đúng một quy tắc để bảo vệ mình: cúp máy ngay và tự bấm gọi lại số hotline chính thức trên website. Theo dõi PacketBi để đỡ mất tiền oan."
       source_url:
         description: "Link nguồn"
         required: false
@@ -34,22 +34,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cài Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+      - name: Cài ffmpeg & font tiếng Việt
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
 
-      - name: Cài ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      - name: Cài thư viện engine, VieNeu-TTS & Remotion
+      - name: Cài thư viện VieNeu-TTS, Pillow & Playwright
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements.txt "tokenizers==0.22.1" vieneu numpy pyyaml pillow
-          cd studio && npm ci
+          .venv/bin/pip install "tokenizers==0.22.1" vieneu numpy pillow playwright
+          .venv/bin/playwright install chromium || true
 
-      - name: Tạo payload.json từ n8n hoặc chạy tay
+      - name: Tạo payload.json
         env:
           EVENT_NAME: ${{ github.event_name }}
           DISPATCH_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
@@ -73,22 +68,17 @@ jobs:
               json.dump(data, f, ensure_ascii=False, indent=2)
           EOF
 
-      - name: Sinh giọng VieNeu-TTS & dựng timeline
-        run: .venv/bin/python scripts/render_packetbi.py /tmp/payload.json
-
-      - name: Render MP4 bằng Remotion
-        run: |
-          mkdir -p out
-          cd studio
-          npx remotion render src/index.ts C "../out/${JOB_ID}.mp4" \
-            --timeout=180000 \
-            --props="{\"videoId\":\"${JOB_ID}\",\"timelineFile\":\"timeline-C.json\"}"
+      - name: Dựng video Stickman 2D dọc 9:16
+        env:
+          MIN_SCENE_SEC: "8.0"
+        run: .venv/bin/python scripts/render_stickman.py /tmp/payload.json
 
       - name: Lưu video vào Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: packetbi-${{ env.JOB_ID }}
           path: out/${{ env.JOB_ID }}.mp4
+          retention-days: 90
 
       - name: Gửi video về Telegram
         env:
@@ -99,7 +89,7 @@ jobs:
             curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
               -F "chat_id=${CHAT_ID}" \
               -F "video=@out/${JOB_ID}.mp4" \
-              -F "caption=🎬 Video PacketBi (${JOB_ID}) đã render xong!"
+              -F "caption=🎬 Video Stickman 9:16 PacketBi (${JOB_ID}) đã xong!"
           else
-            echo "Chưa cấu hình TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID — bỏ qua bước gửi Telegram."
+            echo "Chưa có TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID — bỏ qua gửi Telegram."
           fi

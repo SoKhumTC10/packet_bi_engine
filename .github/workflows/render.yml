@@ -6,25 +6,30 @@ on:
   workflow_dispatch:
     inputs:
       topic_id:
-        description: "Mã bài viết"
-        required: true
-        default: "test-stickman-01"
+        description: "ID video (không dấu)"
+        required: false
+        default: "test-motion-01"
       title:
         description: "Tiêu đề video"
-        required: true
-        default: "Cảnh báo lộ dữ liệu y tế #Shorts"
+        required: false
+        default: "Cảnh giác cuộc gọi số lạ giả danh ngân hàng"
       voice_script:
         description: "Kịch bản tiếng Việt"
-        required: true
-        default: "Tưởng tượng sáng nay có số lạ gọi tới, đọc vanh vách tên bạn và cả kết quả xét nghiệm máu. Nghe rợn chưa? Đó là thứ vừa xảy ra sau một vụ rò rỉ dữ liệu lớn trên hệ thống phòng xét nghiệm. Kịch bản lừa đảo quen lắm: kẻ xấu đóng giả bệnh viện gọi báo hồ sơ có vấn đề rồi ép chuyển tiền gấp. Nhớ đúng một quy tắc để bảo vệ mình: cúp máy ngay và tự bấm gọi lại số hotline chính thức trên website. Theo dõi PacketBi để đỡ mất tiền oan."
+        required: false
+        default: "Tưởng tượng sáng nay có số lạ gọi cho bạn, tự xưng là nhân viên ngân hàng và báo tài khoản đang bị tấn công. Họ yêu cầu bạn đọc mã OTP hoặc bấm vào đường link lạ để khóa tài khoản ngay lập tức. Tuyệt đối đừng làm theo! Hãy tắt máy, mở ứng dụng ngân hàng chính thức để kiểm tra và bật xác thực hai lớp để bảo vệ tiền của mình."
       source_url:
-        description: "Link nguồn"
+        description: "Nguồn tin"
         required: false
         default: "https://www.bleepingcomputer.com/"
+      min_scene_sec:
+        description: "Thời lượng tối thiểu mỗi cảnh (giây)"
+        required: false
+        default: "7.5"
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Lấy code repo
         uses: actions/checkout@v4
@@ -34,62 +39,73 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cài ffmpeg & font tiếng Việt
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
-
-      - name: Cài thư viện VieNeu-TTS, Pillow & Playwright
+      - name: Cài ffmpeg và font tiếng Việt
         run: |
-          python3 -m venv .venv
-          .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install "tokenizers==0.22.1" vieneu numpy pillow playwright
-          .venv/bin/playwright install chromium || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-dejavu-core
+
+      - name: Cài thư viện VieNeu-TTS và Playwright
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip -q
+          .venv/bin/pip install -q "tokenizers==0.22.1" vieneu numpy pillow playwright
+          .venv/bin/playwright install chromium
+          .venv/bin/playwright install-deps chromium
 
       - name: Tạo payload.json
         env:
           EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
-          INPUT_TOPIC_ID: ${{ github.event.inputs.topic_id }}
-          INPUT_TITLE: ${{ github.event.inputs.title }}
-          INPUT_SCRIPT: ${{ github.event.inputs.voice_script }}
-          INPUT_SOURCE: ${{ github.event.inputs.source_url }}
+          CLIENT_PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+          IN_TOPIC_ID: ${{ github.event.inputs.topic_id }}
+          IN_TITLE: ${{ github.event.inputs.title }}
+          IN_SCRIPT: ${{ github.event.inputs.voice_script }}
+          IN_SOURCE: ${{ github.event.inputs.source_url }}
         run: |
-          .venv/bin/python - << 'EOF'
+          .venv/bin/python - << 'PY'
           import json, os
           if os.environ["EVENT_NAME"] == "repository_dispatch":
-              data = json.loads(os.environ["DISPATCH_PAYLOAD"])
+              data = json.loads(os.environ["CLIENT_PAYLOAD"] or "{}")
           else:
               data = {
-                  "topic_id": os.environ["INPUT_TOPIC_ID"],
-                  "title": os.environ["INPUT_TITLE"],
-                  "voice_script": os.environ["INPUT_SCRIPT"],
-                  "source_url": os.environ["INPUT_SOURCE"],
+                  "topic_id": os.environ["IN_TOPIC_ID"] or "test-motion-01",
+                  "title": os.environ["IN_TITLE"] or "Bản tin PacketBi",
+                  "voice_script": os.environ["IN_SCRIPT"],
+                  "source_url": os.environ["IN_SOURCE"] or "PacketBi",
               }
           with open("/tmp/payload.json", "w", encoding="utf-8") as f:
-              json.dump(data, f, ensure_ascii=False, indent=2)
-          EOF
+              json.dump(data, f, ensure_ascii=False)
+          print("Payload ready for:", data.get("topic_id"))
+          PY
 
-      - name: Dựng video Stickman 2D dọc 9:16
+      - name: Render video hoạt ảnh 9x16
         env:
-          MIN_SCENE_SEC: "8.0"
-        run: .venv/bin/python scripts/render_stickman.py /tmp/payload.json
+          MIN_SCENE_SEC: ${{ github.event.inputs.min_scene_sec || '7.5' }}
+          RENDER_FPS: "24"
+          PACKETBI_ASSETS_DIR: "assets/packetbi"
+        run: |
+          .venv/bin/python scripts/render_motion.py /tmp/payload.json
 
       - name: Lưu video vào Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: packetbi-${{ env.JOB_ID }}
-          path: out/${{ env.JOB_ID }}.mp4
+          name: packetbi-motion-${{ github.run_number }}
+          path: out/*.mp4
           retention-days: 90
 
       - name: Gửi video về Telegram
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TITLE: ${{ github.event.client_payload.title || github.event.inputs.title || 'PacketBi Short' }}
         run: |
           if [ -n "$BOT_TOKEN" ] && [ -n "$CHAT_ID" ]; then
+            MP4=$(ls out/*.mp4 | head -n 1)
+            echo "Sending $MP4 to Telegram..."
             curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
               -F "chat_id=${CHAT_ID}" \
-              -F "video=@out/${JOB_ID}.mp4" \
-              -F "caption=🎬 Video Stickman 9:16 PacketBi (${JOB_ID}) đã xong!"
+              -F "video=@${MP4}" \
+              -F "caption=PacketBi Motion: ${TITLE}" \
+              -F "supports_streaming=true"
           else
-            echo "Chưa có TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID — bỏ qua gửi Telegram."
+            echo "Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID, bỏ qua gửi Telegram."
           fi

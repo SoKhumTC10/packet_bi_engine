@@ -104,6 +104,8 @@ jobs:
             curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendVideo" \
               -F "chat_id=${CHAT_ID}" \
               -F "video=@${MP4}" \
+              -F "width=1080" \
+              -F "height=1920" \
               -F "caption=PacketBi Motion: ${TITLE}" \
               -F "supports_streaming=true"
           else

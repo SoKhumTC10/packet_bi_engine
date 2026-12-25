@@ -807,39 +807,12 @@ window.__setTime = function(t) {{
     document.getElementById("mascot-img").src = DATA.poses[poseKey];
   }}
 
-  let mx = 0, my = 0, rot = 0, scX = 1, scY = 1;
-  if (poseKey === "scared") {{
-    mx = Math.sin(t * 36) * 10;
-    my = Math.cos(t * 24) * 5;
-    rot = Math.sin(t * 30) * 3;
-  }} else if (poseKey === "run") {{
-    mx = Math.sin(t * 4.5) * 34;
-    my = -Math.abs(Math.sin(t * 11)) * 22;
-    rot = 6 + Math.sin(t * 11) * 4;
-  }} else if (poseKey === "shocked") {{
-    my = -Math.abs(Math.sin(localT * 6)) * 18;
-    const punch = 1 + Math.max(0, 1 - localT * 3) * 0.14;
-    scX = punch; scY = punch;
-  }} else if (poseKey === "happy" || poseKey === "wave") {{
-    my = -Math.abs(Math.sin(t * 5.2)) * 18;
-    rot = Math.sin(t * 3.8) * 5;
-  }} else if (poseKey === "ok") {{
-    my = Math.sin(t * 3.6) * 10;
-    rot = Math.sin(t * 2.5) * 2.5;
-  }} else if (poseKey === "think") {{
-    my = Math.sin(t * 2.2) * 12;
-    rot = -4 + Math.sin(t * 1.8) * 3;
-  }} else {{
-    my = Math.sin(t * 2.8) * 9;
-  }}
-
-  // Subtle voice-reactive squash & stretch!
-  const vBounce = 1 + rms * 0.06;
+  // Keep PacketBi completely still and steady (no wobble, shake, or squash-stretch)
   const wrap = document.getElementById("mascot-wrap");
-  wrap.style.transform = `translate(${{mx.toFixed(1)}}px, ${{my.toFixed(1)}}px) rotate(${{rot.toFixed(2)}}deg) scale(${{(enterScale * scX * (1 / Math.sqrt(vBounce))).toFixed(3)}}, ${{(enterScale * scY * vBounce).toFixed(3)}})`;
+  wrap.style.transform = "none";
 
   const floor = document.getElementById("mascot-floor");
-  floor.style.transform = `translateX(${{mx.toFixed(1)}}px) scale(${{(0.92 + rms * 0.2).toFixed(3)}})`;
+  floor.style.transform = "none";
 
   // Update waveform bars
   for (let i = 0; i < wBars.length; i++) {{
@@ -941,6 +914,8 @@ def main():
         "-framerate", str(FPS),
         "-i", "-",
         "-i", str(merged_wav),
+        "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,crop={WIDTH}:{HEIGHT},setsar=1",
+        "-aspect", "9:16",
         "-c:v", "libx264",
         "-preset", "veryfast",
         "-crf", "22",
@@ -955,13 +930,13 @@ def main():
 
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, args=[f"--window-size={WIDTH},{HEIGHT}"])
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1)
         page.goto(html_path.resolve().as_uri(), wait_until="load")
         for f in range(total_frames):
             t = f / float(FPS)
             page.evaluate(f"window.__setTime({t:.4f})")
-            jpg = page.screenshot(type="jpeg", quality=88)
+            jpg = page.screenshot(type="jpeg", quality=88, clip={"x": 0, "y": 0, "width": WIDTH, "height": HEIGHT})
             ff.stdin.write(jpg)
             if f % (FPS * 5) == 0:
                 print(f"Rendered {f}/{total_frames} frames ({t:.1f}s / {total_dur:.1f}s)")
